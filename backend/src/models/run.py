@@ -11,6 +11,7 @@ class Run(Base):
     __tablename__ = "runs"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     dataset_id: Mapped[str] = mapped_column(ForeignKey("datasets.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="proof", index=True)
     label: Mapped[str] = mapped_column(String(100))
     parameter: Mapped[float]
     actor: Mapped[str] = mapped_column(String(160))

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints
-from typing import Annotated
+from typing import Annotated, Literal
 
 from src.constants.workflow import Decision
 
@@ -18,12 +18,14 @@ class Login(Request):
 class Import(Request):
     name: Name
     csv: Annotated[str, StringConstraints(min_length=1, max_length=1_000_000)]
+    kind: Literal["proof", "pressure"] | None = None
 
 
 class RunRequest(Request):
     dataset_id: Annotated[str, StringConstraints(min_length=36, max_length=36)]
     label: Name
     parameter: FiniteFloat
+    kind: Literal["proof", "pressure"] = "proof"
 
 
 class ReviewRequest(Request):

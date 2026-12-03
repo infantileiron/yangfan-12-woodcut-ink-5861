@@ -11,6 +11,8 @@ class Dataset(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     checksum: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(20), default="proof", index=True)
+    scope: Mapped[list] = mapped_column(JSON, default=list)
     rows: Mapped[list] = mapped_column(JSON)
     author: Mapped[str] = mapped_column(String(160))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

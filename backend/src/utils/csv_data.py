@@ -70,3 +70,14 @@ def render_csv(rows, keys, protect=False):
     for row in rows:
         writer.writerow({key: spreadsheet_safe(row[key]) if protect else row[key] for key in keys})
     return target.getvalue()
+
+
+def csv_header(contents):
+    import csv as _csv
+    import io as _io
+
+    try:
+        reader = _csv.reader(_io.StringIO(contents.lstrip("﻿"), newline=""), strict=True)
+        return next(reader, [])
+    except _csv.Error as exc:
+        raise ValueError(f"CSV 格式错误：{exc}") from exc

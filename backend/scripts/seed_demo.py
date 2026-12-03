@@ -3,8 +3,9 @@ import json
 from sqlalchemy import func, select
 
 from migrations.bootstrap import migrate
-from src.business.demo import demo_rows
+from src.business.demo import demo_rows, pressure_rows
 from src.business.profile import PROFILE
+from src.business.pressure import parse_pressure_csv, pressure_columns
 from src.config.settings import Session, engine
 from src.constants.workflow import Role
 from src.models.account import Account
@@ -19,6 +20,8 @@ PASSWORD = "Yangfan-demo-2026"
 def seed():
     columns = PROFILE["columns"]
     rows = parse_csv(render_csv(demo_rows(), [column["key"] for column in columns]), columns)
+    trial_rows = render_csv(pressure_rows(rows), pressure_columns())
+    pressure = parse_pressure_csv(trial_rows, columns)
     with Session.begin() as db:
         for role in Role:
             email = f"{role.value}@demo.local"
@@ -26,10 +29,16 @@ def seed():
                 db.add(Account(email=email, role=role.value, password_hash=hash_password(PASSWORD)))
         db.flush()
         item, created = save_in(db, PROFILE["seed_name"], rows, "seed", audit=False)
+        pressure_item, pressure_created = save_in(
+            db, PROFILE["pressure_seed_name"], pressure, "seed",
+            kind="pressure", scope={row["paper"] for row in pressure}, audit=False,
+        )
         return {
             "accounts": db.scalar(select(func.count()).select_from(Account)),
             "datasets": db.scalar(select(func.count()).select_from(Dataset)),
             "rows": len(item.rows), "checksum": item.checksum, "created": created,
+            "pressure_rows": len(pressure_item.rows), "pressure_checksum": pressure_item.checksum,
+            "pressure_created": pressure_created,
         }
 
 

@@ -21,7 +21,7 @@ def list_datasets():
 
 @router.post("/datasets")
 def import_dataset(body: Import, account=Depends(analyst)):
-    return datasets.ingest(body.name, body.csv, account.email)
+    return datasets.ingest(body.name, body.csv, account.email, kind=body.kind)
 
 
 router.add_api_route("/datasets/{dataset_id}", workspace.dataset_details, methods=["GET"])

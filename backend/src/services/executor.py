@@ -6,9 +6,10 @@ from datetime import timedelta
 from sqlalchemy import and_, or_, select, update
 
 from src.business.algorithm import analyze
+from src.business.pressure import analyze_pressure
 from src.business.profile import PROFILE
 from src.config.settings import ARTIFACTS, Session
-from src.constants.workflow import Stage
+from src.constants.workflow import Stage, Survey
 from src.models.base import new_id, utcnow
 from src.models.dataset import Dataset
 from src.models.run import Run
@@ -43,10 +44,12 @@ def claim():
         run.started_at = utcnow()
         run.attempts += 1
         dataset = db.get(Dataset, run.dataset_id)
-        return run.id, run.lease, run.parameter, dataset.rows
+        return run.id, run.lease, run.kind, run.parameter, dataset.rows
 
 
 def verify_result(result):
+    if result.get("kind") == "pressure":
+        return verify_pressure(result)
     if not result["rows"]:
         raise ValueError("当前参数没有得到可交接的结果。请检查数据并调整参数。")
     samples = set()
@@ -61,17 +64,41 @@ def verify_result(result):
     return result
 
 
+def verify_pressure(result):
+    if not result["recommendations"]:
+        raise ValueError("当前参数没有得到可交接的调压建议。请检查数据并调整参数。")
+    seen = set()
+    for row in result["rows"]:
+        if row["sample_id"] in seen:
+            raise ValueError("算法结果包含重复样本。")
+        seen.add(row["sample_id"])
+    for item in result["recommendations"]:
+        if item["action"] not in {Survey.SWITCH.value, Survey.KEEP.value}:
+            raise ValueError("调压建议的处置值无效。")
+        if not set(item["sample_ids"]) <= seen:
+            raise ValueError("调压建议引用了不存在的样张编号。")
+        if not set(item["reference_sample_ids"]) <= seen:
+            raise ValueError("调压建议引用了不存在的合格样编号。")
+        if item["changed"] and item["recommended"] == item["baseline"]:
+            raise ValueError("调压建议的换档结果无效。")
+    json.dumps(result, ensure_ascii=False, allow_nan=False)
+    return result
+
+
 def execute(job):
-    run_id, lease, parameter, rows = job
+    run_id, lease, kind, parameter, rows = job
     artifact = None
     result = None
     error = None
     try:
-        result = verify_result(analyze(rows, parameter))
+        if kind == "pressure":
+            result = verify_result(analyze_pressure(rows, parameter))
+        else:
+            result = verify_result(analyze(rows, parameter))
         artifact = f"{run_id}-{lease}.csv"
         path = ARTIFACTS / artifact
         temporary = path.with_suffix(".tmp")
-        temporary.write_text("\ufeff" + render_csv(result["rows"], result_keys(), protect=True), encoding="utf-8")
+        temporary.write_text("﻿" + render_csv(result["rows"], result_keys(kind), protect=True), encoding="utf-8")
         temporary.replace(path)
     except ValueError as exc:
         error = str(exc)
